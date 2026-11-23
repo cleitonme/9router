@@ -5,6 +5,7 @@
  * Every Kiro / Amazon Q call must present one current Kiro IDE identity.
  */
 import { createHash } from "crypto";
+import { readFileSync } from "fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const proxyFetchMock = vi.fn();
@@ -20,6 +21,8 @@ const { resolveKiroModels, clearKiroModelCache } = await import("../../open-sse/
 const { getKiroUsage } = await import("../../open-sse/services/usage/kiro.js");
 const { KiroService } = await import("../../src/lib/oauth/services/kiro.js");
 const { fetchKiroProfileArn } = await import("../../src/lib/oauth/providerHelpers.js");
+const { DefaultExecutor } = await import("../../open-sse/executors/default.js");
+const { refreshKiroToken } = await import("../../open-sse/services/tokenRefresh/providers.js");
 
 const sha256 = (s) => createHash("sha256").update(s).digest("hex");
 const credentials = {
@@ -96,6 +99,33 @@ describe("Kiro client identity (#5613)", () => {
     await getKiroUsage("test-access-token", credentials.providerSpecificData).catch(() => {});
     expect(proxyFetchMock).toHaveBeenCalledTimes(3);
     for (const [, init] of proxyFetchMock.mock.calls) expectCurrentIdentity(init.headers);
+  });
+
+  it("sends the identity on the social refresh-token call (executor + tokenRefresh)", async () => {
+    proxyFetchMock.mockResolvedValue(okJson({ accessToken: "a", refreshToken: "b", expiresIn: 3600 }));
+
+    await new DefaultExecutor().refreshKiro("refresh-path-executor-token");
+    await refreshKiroToken("refresh-path-providers-token", {}, undefined);
+
+    expect(proxyFetchMock).toHaveBeenCalledTimes(2);
+    for (const [, init] of proxyFetchMock.mock.calls) {
+      const { ua } = expectCurrentIdentity(init.headers);
+      expect(ua).not.toContain("kiro-cli/");
+    }
+  });
+
+  it("no Kiro refresh path still announces a legacy client identity", () => {
+    // refreshOAuthToken in testUtils.js is module-private; guard every refresh
+    // source against the stale UA so none can fall below the version gate again.
+    const files = [
+      "../../open-sse/executors/default.js",
+      "../../open-sse/services/tokenRefresh/providers.js",
+      "../../src/app/api/providers/[id]/test/testUtils.js",
+    ];
+    for (const rel of files) {
+      const src = readFileSync(new URL(rel, import.meta.url), "utf8");
+      expect(src, rel).not.toMatch(/kiro-cli\/1\.0\.0|kiro-ide\/1\.0\.0|KiroIDE-0\.10\.32/);
+    }
   });
 
   it("sends the identity on API-key validation, profile and model discovery", async () => {
