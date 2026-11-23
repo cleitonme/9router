@@ -18,7 +18,7 @@ import {
 
 // OpenCode v2 UA shape: opencode/<channel>/<version>/<client>. Upstream rejects
 // the v1 "opencode/1.18.x" form with 403 FreeTierError since 2026-10-14.
-const OPENCODE_UA = "opencode/latest/2.0.26/cli";
+const OPENCODE_UA = "opencode/latest/2.3.2/cli";
 const OPENCODE_CLIENT = "cli";
 
 // legacy shapes and requires wire parity with the current released v2 CLI.

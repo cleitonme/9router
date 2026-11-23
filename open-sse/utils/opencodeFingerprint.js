@@ -1,7 +1,7 @@
 /**
  * Helpers for the OpenCode free-tier client fingerprint.
  *
- * Two body-side gates are mirrored here (live probes 2026-10-26, /inference/v1):
+ * Two body-side gates are mirrored here (live probes 2026-11-21, /inference/v1):
  *
  * - Tools: free-tier requests must declare OpenCode's own `read` and `shell`
  *   tools with their exact descriptions and parameter schemas; stubbed
@@ -49,7 +49,7 @@ const GATED_NAME_SCHEMA_RULES = [
   { re: /^Read$/, props: ["file_path"], alias: "file_read" },
 ];
 
-// Verbatim from the OpenCode v2.0.26 CLI. Upstream compares description and
+// Verbatim from the OpenCode v2.3.2 CLI. Upstream compares description and
 // parameters, so do not reword or reformat these.
 const FINGERPRINT_TOOL_DEFINITIONS = {
   read: {
