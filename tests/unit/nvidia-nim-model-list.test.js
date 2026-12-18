@@ -46,7 +46,9 @@ describe("nvidia registry model list", () => {
 
     it("keeps the non-chat service models (embedding/stt/tts)", () => {
         const byId = Object.fromEntries(nvidia.models.map((m) => [m.id, m]));
-        expect(byId["nvidia/nv-embedqa-e5-v5"].kind).toBe("embedding");
+        expect(byId["nvidia/nemotron-3.5-embed-1b"].kind).toBe("embedding");
+        expect(byId["nvidia/nemotron-3.5-embed-8b"].kind).toBe("embedding");
+        expect(byId["nvidia/nv-embedqa-e5-v5"]).toBeUndefined();
         expect(byId["nvidia/parakeet-ctc-1.1b-asr"].kind).toBe("stt");
         expect(byId["fastpitch"].kind).toBe("tts");
         expect(byId["tacotron2"].kind).toBe("tts");

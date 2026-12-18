@@ -85,7 +85,7 @@ describe("normalizeCatalogModels", () => {
 describe("filterChatModels", () => {
   it("drops curated non-chat models by their explicit kind", () => {
     const got = filterChatModels("nvidia", [
-      { id: "nvidia/nv-embedqa-e5-v5" },
+      { id: "nvidia/nemotron-3.5-embed-1b" },
       { id: "nvidia/parakeet-ctc-1.1b-asr" },
       { id: "deepseek-ai/deepseek-v4-pro" },
     ]);
