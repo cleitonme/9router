@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { Card } from "@/shared/components";
-import { getProviderAlias, isCustomEmbeddingProvider } from "@/shared/constants/providers";
+import { AI_PROVIDERS, getProviderAlias, isCustomEmbeddingProvider } from "@/shared/constants/providers";
 import { getModelsByProviderId, getModelKind } from "@/shared/constants/models";
 import { useCopyToClipboard } from "@/shared/hooks/useCopyToClipboard";
 import { Row } from "./exampleShared";
@@ -22,9 +22,12 @@ export function EmbeddingExampleCard({ providerId, customAlias }) {
   const isCustom = isCustomEmbeddingProvider(providerId);
   const providerAlias = isCustom ? (customAlias || providerId) : getProviderAlias(providerId);
   const embeddingModels = isCustom ? [] : getModelsByProviderId(providerId).filter((m) => getModelKind(m) === "embedding");
+  const embeddingConfig = isCustom ? null : AI_PROVIDERS[providerId]?.embeddingConfig;
+  const inputTypes = Array.isArray(embeddingConfig?.inputTypes) ? embeddingConfig.inputTypes : [];
 
   const [selectedModel, setSelectedModel] = useState(embeddingModels[0]?.id ?? "");
   const [input, setInput] = useState("The quick brown fox jumps over the lazy dog");
+  const [inputType, setInputType] = useState(embeddingConfig?.defaultInputType || inputTypes[0] || "");
   const [dimensions, setDimensions] = useState("");
   const [apiKey, setApiKey] = useState("");
   const [useTunnel, setUseTunnel] = useState(false);
@@ -56,6 +59,7 @@ export function EmbeddingExampleCard({ providerId, customAlias }) {
     const body = { model: modelFull, input: input.trim() };
     const dim = Number(dimensions);
     if (dimensions && Number.isFinite(dim) && dim > 0) body.dimensions = dim;
+    if (inputTypes.length && inputType) body.input_type = inputType;
     return body;
   };
 
@@ -185,6 +189,21 @@ export function EmbeddingExampleCard({ providerId, customAlias }) {
             )}
           </div>
         </Row>
+
+        {/* Input Type — only for asymmetric models that require it */}
+        {inputTypes.length > 0 && (
+          <Row label="Input Type">
+            <select
+              value={inputType}
+              onChange={(e) => setInputType(e.target.value)}
+              className="w-full px-3 py-1.5 text-sm border border-border rounded-lg bg-background focus:outline-none focus:border-primary"
+            >
+              {inputTypes.map((t) => (
+                <option key={t} value={t}>{t.charAt(0).toUpperCase() + t.slice(1)}</option>
+              ))}
+            </select>
+          </Row>
+        )}
 
         {/* Dimensions (optional) — truncate embedding vector length */}
         <Row label="Dimensions">

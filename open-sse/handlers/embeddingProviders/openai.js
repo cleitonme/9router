@@ -17,12 +17,16 @@ export default function createOpenAIEmbeddingAdapter(providerId) {
     buildHeaders: (creds) => {
       return { "Content-Type": "application/json", ...bearerAuth(creds), ...(cfg.headers || {}) };
     },
-    buildBody: (model, { input, encoding_format, dimensions }) => {
+    buildBody: (model, { input, encoding_format, dimensions, input_type }) => {
       const body = { model, input };
       if (encoding_format) body.encoding_format = encoding_format;
       if (dimensions != null && dimensions !== "") {
         const dim = Number(dimensions);
         if (Number.isFinite(dim) && dim > 0) body.dimensions = dim;
+      }
+      if (cfg.inputTypes) {
+        const value = typeof input_type === "string" && input_type.trim() ? input_type.trim() : cfg.defaultInputType;
+        if (value) body.input_type = value;
       }
       return body;
     },

@@ -186,6 +186,58 @@ describe("buildEmbeddingsBody", () => {
     expect(sent.requests[0].outputDimensionality).toBe(1536);
     expect(sent.requests[1].outputDimensionality).toBe(1536);
   });
+
+  it("nvidia injects default input_type=query when omitted", async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(makeProviderResponse(VALID_EMBEDDING_RESPONSE));
+
+    await handleEmbeddingsCore(makeOptions({
+      body: {
+        model: "nvidia/nvidia/nemotron-3.5-embed-1b",
+        input: "hello",
+      },
+      modelInfo: { provider: "nvidia", model: "nvidia/nemotron-3.5-embed-1b" },
+      credentials: { apiKey: "nvapi-test" },
+    }));
+
+    const [url, init] = vi.mocked(fetch).mock.calls[0];
+    const sent = JSON.parse(init.body);
+    expect(url).toBe("https://integrate.api.nvidia.com/v1/embeddings");
+    expect(sent.input_type).toBe("query");
+  });
+
+  it("nvidia forwards client input_type=passage", async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(makeProviderResponse(VALID_EMBEDDING_RESPONSE));
+
+    await handleEmbeddingsCore(makeOptions({
+      body: {
+        model: "nvidia/nvidia/nemotron-3.5-embed-8b",
+        input: "document",
+        input_type: "passage",
+      },
+      modelInfo: { provider: "nvidia", model: "nvidia/nemotron-3.5-embed-8b" },
+      credentials: { apiKey: "nvapi-test" },
+    }));
+
+    const [, init] = vi.mocked(fetch).mock.calls[0];
+    const sent = JSON.parse(init.body);
+    expect(sent.input_type).toBe("passage");
+  });
+
+  it("providers without inputTypes config do not receive input_type", async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(makeProviderResponse(VALID_EMBEDDING_RESPONSE));
+
+    await handleEmbeddingsCore(makeOptions({
+      body: {
+        model: "text-embedding-ada-002",
+        input: "test",
+        input_type: "query",
+      },
+    }));
+
+    const [, init] = vi.mocked(fetch).mock.calls[0];
+    const sent = JSON.parse(init.body);
+    expect(sent.input_type).toBeUndefined();
+  });
 });
 
 // ─── Test: buildEmbeddingsUrl ────────────────────────────────────────────────

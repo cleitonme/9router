@@ -89,5 +89,12 @@
     authHeader: "bearer",
     format: "nvidia-tts",
   },
-  embeddingConfig: { baseUrl: "https://integrate.api.nvidia.com/v1/embeddings", authType: "apikey", authHeader: "bearer" },
+  // Asymmetric NIM embeddings (nemotron-3.5-embed / nv-embedqa) require input_type.
+  embeddingConfig: {
+    baseUrl: "https://integrate.api.nvidia.com/v1/embeddings",
+    authType: "apikey",
+    authHeader: "bearer",
+    inputTypes: ["query", "passage"],
+    defaultInputType: "query",
+  },
 };

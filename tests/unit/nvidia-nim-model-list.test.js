@@ -49,6 +49,8 @@ describe("nvidia registry model list", () => {
         expect(byId["nvidia/nemotron-3.5-embed-1b"].kind).toBe("embedding");
         expect(byId["nvidia/nemotron-3.5-embed-8b"].kind).toBe("embedding");
         expect(byId["nvidia/nv-embedqa-e5-v5"]).toBeUndefined();
+        expect(nvidia.embeddingConfig.inputTypes).toEqual(["query", "passage"]);
+        expect(nvidia.embeddingConfig.defaultInputType).toBe("query");
         expect(byId["nvidia/parakeet-ctc-1.1b-asr"].kind).toBe("stt");
         expect(byId["fastpitch"].kind).toBe("tts");
         expect(byId["tacotron2"].kind).toBe("tts");
