@@ -25,6 +25,9 @@
     timeoutMs: 90000,
     quirks: {
       dropClientMetadata: true,
+      forceNonEmptyContentModels: [
+        "nvidia/nemotron-3.5-lightning-30b-a3b",
+      ],
     },
   },
   // Authenticated live catalog. Read by src/lib/services/providerCatalog.js to
