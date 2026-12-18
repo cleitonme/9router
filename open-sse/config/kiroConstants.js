@@ -45,12 +45,6 @@ export function resolveDefaultProfileArn(authMethod) {
 }
 
 export const KIRO_THINKING_BUDGET_DEFAULT = 16000;
-/** Kiro rejects or ignores a thinking budget above this ceiling. */
-export const KIRO_THINKING_BUDGET_MAX = 32000;
-
-export function clampKiroThinkingBudget(budget) {
-  return Math.max(1, Math.min(KIRO_THINKING_BUDGET_MAX, Number(budget) || KIRO_THINKING_BUDGET_DEFAULT));
-}
 
 /**
  * Resolve a Kiro model after consuming the generic model(level) suffix.
@@ -230,20 +224,10 @@ export function buildKiroAdditionalModelRequestFields(body, effortPath = "output
     // Mirrors Kiro CLI/KAS buildEffortRequestFields("reasoning") for GPT.
     return { reasoning: { effort } };
   }
-  // Explicit Kiro tiers take precedence over injected OpenAI effort fields.
-  if (body?.output_config?.effort != null) {
-    return {
-      thinking: { type: "adaptive", display: "summarized" },
-      output_config: { effort },
-    };
-  }
-  // Kiro streams reasoning for OpenAI callers only with an enabled budget.
-  const budget = resolveKiroThinkingBudget(body);
+  // Mirrors Kiro CLI/KAS buildEffortRequestFields("output_config").
   return {
-    thinking: {
-      type: "enabled",
-      budget_tokens: clampKiroThinkingBudget(budget),
-    },
+    thinking: { type: "adaptive", display: "summarized" },
+    output_config: { effort },
   };
 }
 
@@ -382,7 +366,7 @@ export function resolveKiroModel(model) {
  * @param {number} [budget=KIRO_THINKING_BUDGET_DEFAULT]
  */
 export function buildThinkingSystemPrefix(budget = KIRO_THINKING_BUDGET_DEFAULT) {
-  const safeBudget = clampKiroThinkingBudget(budget);
+  const safeBudget = Math.max(1, Math.min(32000, Number(budget) || KIRO_THINKING_BUDGET_DEFAULT));
   return `<thinking_mode>enabled</thinking_mode>\n<max_thinking_length>${safeBudget}</max_thinking_length>`;
 }
 
