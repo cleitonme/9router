@@ -192,6 +192,23 @@ export function trackPendingRequest(model, provider, connectionId, started, erro
 
   // [PENDING] console line removed; lifecycle is visible via "▶" and "📊 done" lines
   scheduleStatsEvent("pending");
+
+  return {
+    finish: (isError = false) => trackPendingRequest(model, provider, connectionId, false, isError),
+    touch: () => {
+      if (started && timerKey) {
+        clearTimeout(pendingTimers[timerKey]);
+        pendingTimers[timerKey] = setTimeout(() => {
+          delete pendingTimers[timerKey];
+          if (pendingRequests.byModel[modelKey] > 0) pendingRequests.byModel[modelKey] = 0;
+          if (connectionId && pendingRequests.byAccount[connectionId]?.[modelKey] > 0) {
+            pendingRequests.byAccount[connectionId][modelKey] = 0;
+          }
+          scheduleStatsEvent("pending");
+        }, PENDING_TIMEOUT_MS);
+      }
+    }
+  };
 }
 
 export async function getActiveRequests() {
