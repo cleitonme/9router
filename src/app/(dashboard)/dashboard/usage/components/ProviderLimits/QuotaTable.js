@@ -69,6 +69,13 @@ function getColorClasses(remainingPercentage) {
   };
 }
 
+function formatQuotaAmount(value, unit) {
+  const numeric = Number(value);
+  if (!Number.isFinite(numeric)) return "0";
+  if (unit === "USD") return `$${numeric.toFixed(2)}`;
+  return numeric.toLocaleString();
+}
+
 function sortQuotas(quotas, sortMode) {
   if (sortMode === "remaining-asc") {
     return [...quotas].sort((a, b) => a.remaining - b.remaining || a.name.localeCompare(b.name));
@@ -157,6 +164,8 @@ export default function QuotaTable({
             : getColorClasses(quota.remaining);
           const countdown = formatResetTime(quota.resetAt);
           const resetDisplay = formatResetTimeDisplay(quota.resetAt);
+          const usedDisplay = formatQuotaAmount(quota.used, quota.unit);
+          const totalDisplay = quota.total > 0 ? formatQuotaAmount(quota.total, quota.unit) : "∞";
           // recurring defaults true: a missing flag means the quota
           // refreshes at resetAt. Bonus/one-shot packs set recurring:false
           // and their resetAt is a hard expiry, so word it as "expires".
@@ -197,14 +206,14 @@ export default function QuotaTable({
                         ? `${quota.used.toLocaleString()} used · Unlimited`
                         : isCreditBalance
                         ? `Credit balance: ${quota.total.toFixed(2)} ${quota.currency || ""}`
-                        : `${quota.used.toLocaleString()} / ${quota.total > 0 ? quota.total.toLocaleString() : "∞"}`
+                        : `${usedDisplay} / ${totalDisplay}`
                     }
                   >
                     {isUnlimited
                       ? `${quota.used.toLocaleString()} used · Unlimited`
                       : isCreditBalance
                       ? `Credit: ${quota.total.toFixed(2)} ${quota.currency || ""}`
-                      : `${quota.used.toLocaleString()} / ${quota.total > 0 ? quota.total.toLocaleString() : "∞"}`}
+                      : `${usedDisplay} / ${totalDisplay}`}
                   </span>
                   <span className={`font-medium ${isUnlimited ? "text-green-600 dark:text-green-400" : isCreditBalance ? "text-blue-600 dark:text-blue-400" : colors.text} shrink-0`}>
                     {isUnlimited ? "Unlimited" : isCreditBalance ? "" : `${quota.remaining}%`}

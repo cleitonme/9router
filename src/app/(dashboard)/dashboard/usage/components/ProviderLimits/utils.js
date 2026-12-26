@@ -737,6 +737,22 @@ export function parseQuotaData(provider, data) {
         }
         break;
 
+      case "openrouter":
+        // Credits/budget (USD) and free-model daily requests. Forward `unit`
+        // so the UI can format currency rows instead of raw counters.
+        if (data.quotas) {
+          Object.entries(data.quotas).forEach(([name, quota]) => {
+            normalizedQuotas.push({
+              name: quota.name || name,
+              used: quota.used || 0,
+              total: quota.total || 0,
+              unit: quota.unit || null,
+              resetAt: quota.resetAt || null,
+            });
+          });
+        }
+        break;
+
       default:
         // Generic fallback for unknown providers
         if (data.quotas) {
