@@ -60,8 +60,15 @@ export function checkFallbackError(status, errorText, backoffLevel = 0, provider
         // Honor Retry-After when present but cap it so overload never parks an account for hours.
         const raMs = extra?.retryAfterMs && extra.retryAfterMs > Date.now()
           ? extra.retryAfterMs - Date.now()
-          : (c.retryAfterMs && c.retryAfterMs > Date.now() ? c.retryAfterMs - Date.now() : TRANSIENT_COOLDOWN_MS);
-        const capped = Math.min(raMs, TRANSIENT_COOLDOWN_MS);
+          : (c.retryAfterMs && c.retryAfterMs > Date.now() ? c.retryAfterMs - Date.now() : null);
+        const isRateLimit = c.type === "gateway_rate_limit" || c.type === "upstream_rate_limit";
+        if (isRateLimit && raMs == null) {
+          // No provider-supplied reset: escalate exponential backoff like every
+          // other rate limit instead of a flat transient cooldown.
+          const newLevel = Math.min(backoffLevel + 1, BACKOFF_CONFIG.maxLevel);
+          return { shouldFallback: true, cooldownMs: getQuotaCooldown(newLevel), newBackoffLevel: newLevel, classification: c };
+        }
+        const capped = Math.min(raMs ?? TRANSIENT_COOLDOWN_MS, TRANSIENT_COOLDOWN_MS);
         return { shouldFallback: true, cooldownMs: Math.max(capped, 1000), classification: c };
       }
       // invalid_request/unknown fall through to legacy ERROR_RULES below:

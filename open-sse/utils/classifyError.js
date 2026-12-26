@@ -6,6 +6,7 @@ import {
   ACCOUNT_ACCESS_PATTERNS,
   ROUTE_INCOMPATIBLE_PATTERNS,
   IP_ABUSIVE_PATTERNS,
+  RATE_LIMIT_PATTERNS,
 } from "../config/errorConfig.js";
 
 // Canonical error types for fallback decisions.
@@ -216,6 +217,24 @@ export function classifyError({ status, bodyText = "", bodyJson = null, headers 
     return {
       type: CLASSIFIED_TYPES.MODEL_RETIRED, scope: CLASSIFIED_SCOPES.MODEL,
       retryable: false, maxRetries: 0, retryAfterMs: null,
+      upstreamProvider: env.providerName || null, limitSource: env.limitSource,
+      remedyHint: env.remedyHint, isByok: env.isByok, current: env.current, limit: env.limit,
+    };
+  }
+
+  // 3) Rate-limit/quota wording (#5981/#5982): Groq reports a per-minute token
+  // quota as HTTP 413 with its own `rate_limit_exceeded` code, and Gemini/OpenAI
+  // use "You exceeded your current quota". Both payloads can also mention
+  // "billing" (a billing URL / "plan and billing details"), which would
+  // otherwise trip the payment branch below and park the account for 30min.
+  // They are retryable rate limits with exponential backoff, not billing locks.
+  const rateLimitHit = RATE_LIMIT_PATTERNS.some((p) => lower.includes(p));
+  if (rateLimitHit) {
+    const isGateway = s === 429;
+    return {
+      type: isGateway ? CLASSIFIED_TYPES.GATEWAY_RATE_LIMIT : CLASSIFIED_TYPES.UPSTREAM_RATE_LIMIT,
+      scope: isGateway ? CLASSIFIED_SCOPES.GATEWAY : CLASSIFIED_SCOPES.PROVIDER,
+      retryable: true, maxRetries: 1, retryAfterMs,
       upstreamProvider: env.providerName || null, limitSource: env.limitSource,
       remedyHint: env.remedyHint, isByok: env.isByok, current: env.current, limit: env.limit,
     };

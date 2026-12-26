@@ -134,6 +134,16 @@ export const ROUTE_INCOMPATIBLE_PATTERNS = [
   "format not supported",
   "unsupported route",
 ];
+// Retryable rate-limit/quota wording (lowercased). Checked before the
+// billing/plan patterns because quota messages often mention "billing"
+// (billing URL, "check your plan and billing details") and must stay a
+// retryable rate limit with backoff, not an account billing lock.
+export const RATE_LIMIT_PATTERNS = [
+  "rate_limit_exceeded",
+  "tokens per minute",
+  "requests per minute",
+  "exceeded your current quota",
+];
 
 // Cooldown durations (ms)
 const COOLDOWN = {
@@ -164,11 +174,15 @@ export const ERROR_RULES = [
   // to the next combo model instead of aborting with "failed (no fallback)".
   { text: "rate_limit_exceeded",      backoff: true },
   { text: "tokens per minute",        backoff: true },
+  { text: "requests per minute",      backoff: true },
   { text: "request too large",        backoff: true },
   { text: "too many tokens",          backoff: true },
   { text: "tpm",                      backoff: true },
   { text: "rate limit",               backoff: true },
   { text: "too many requests",        backoff: true },
+  // Canonical Gemini/OpenAI quota wording: "quota exceeded" never matches
+  // "You exceeded your current quota".
+  { text: "exceeded your current quota", backoff: true },
   { text: "quota exceeded",           backoff: true },
   { text: "daily limit",              backoff: true },
   { text: "free model daily limit",   backoff: true },
