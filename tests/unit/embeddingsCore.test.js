@@ -205,6 +205,22 @@ describe("buildEmbeddingsBody", () => {
     expect(sent.input_type).toBe("query");
   });
 
+  it("resolves a stripped official NVIDIA id to the registry upstream id", async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(makeProviderResponse(VALID_EMBEDDING_RESPONSE));
+
+    await handleEmbeddingsCore(makeOptions({
+      body: { model: "nvidia/nemotron-3.5-embed-8b", input: "Hello world" },
+      modelInfo: { provider: "nvidia", model: "nemotron-3.5-embed-8b" },
+      credentials: { apiKey: "nvapi-test" },
+    }));
+
+    const [url, init] = vi.mocked(fetch).mock.calls[0];
+    const sent = JSON.parse(init.body);
+    expect(url).toBe("https://integrate.api.nvidia.com/v1/embeddings");
+    expect(sent.model).toBe("nvidia/nemotron-3.5-embed-8b");
+    expect(sent.input_type).toBe("query");
+  });
+
   it("nvidia forwards client input_type=passage", async () => {
     vi.mocked(fetch).mockResolvedValueOnce(makeProviderResponse(VALID_EMBEDDING_RESPONSE));
 

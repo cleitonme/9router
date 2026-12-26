@@ -701,8 +701,13 @@ export function getCapabilitiesForModel(provider, model) {
   // 1. Provider-specific override
   if (provider) {
     const providerCaps = PROVIDER_CAPABILITIES[provider];
-    if (providerCaps?.[model]) return { ...DEFAULT_CAPABILITIES, ...providerCaps[model] };
-    if (providerCaps?.[baseModel]) return { ...DEFAULT_CAPABILITIES, ...providerCaps[baseModel] };
+    // Provider overrides may be keyed by a self-prefixed registry id
+    // (e.g. "nvidia/nemotron-..."), which parseModel strips to the bare model.
+    const providerEntry =
+      providerCaps?.[model] ||
+      providerCaps?.[baseModel] ||
+      providerCaps?.[`${provider}/${model}`];
+    if (providerEntry) return { ...DEFAULT_CAPABILITIES, ...providerEntry };
   }
 
   // 2. Canonical exact, then catalog overlay so provider-scoped models.dev
