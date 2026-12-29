@@ -70,6 +70,7 @@ const kiro = {
       // Store client credentials for token exchange
       _clientId: clientInfo.clientId,
       _clientSecret: clientInfo.clientSecret,
+      _clientSecretExpiresAt: clientInfo.clientSecretExpiresAt,
       _region: region,
       _authMethod: authMethod,
       _startUrl: startUrl,
@@ -113,6 +114,7 @@ const kiro = {
           // Store client credentials for refresh
           _clientId: extraData?._clientId,
           _clientSecret: extraData?._clientSecret,
+          _clientSecretExpiresAt: extraData?._clientSecretExpiresAt,
           _region: extraData?._region,
           _authMethod: extraData?._authMethod,
           _startUrl: extraData?._startUrl,
@@ -139,6 +141,7 @@ const kiro = {
         profileArn: tokens?.profile_arn || null,
         clientId: tokens._clientId,
         clientSecret: tokens._clientSecret,
+        clientSecretExpiresAt: tokens._clientSecretExpiresAt,
         region: tokens._region || "us-east-1",
         authMethod: tokens._authMethod || "builder-id",
         startUrl: tokens._startUrl || KIRO_CONFIG.startUrl,

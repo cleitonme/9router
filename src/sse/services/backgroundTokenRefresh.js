@@ -55,6 +55,9 @@ export function selectConnectionsNeedingRefresh(connections, nowMs = Date.now())
     const authType = String(conn.authType || "").toLowerCase().replace(/_/g, "");
     if (authType !== "oauth") continue;
     if (!conn.refreshToken) continue;
+    // Permanent refresh rejection already persisted (e.g. Kiro invalid_request):
+    // stop hammering the upstream until the user reconnects the account.
+    if (conn.errorCode === "reauth_required") continue;
 
     const expiresAtMs = getCredentialExpiryMs(conn);
     if (expiresAtMs === null) continue;

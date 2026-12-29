@@ -324,6 +324,7 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
           ? {
               _clientId: data._clientId,
               _clientSecret: data._clientSecret,
+              _clientSecretExpiresAt: data._clientSecretExpiresAt,
               _region: data._region,
               _authMethod: data._authMethod,
               _startUrl: data._startUrl,

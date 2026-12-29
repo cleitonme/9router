@@ -233,6 +233,32 @@ function normalizeProxyUrl(proxyUrl) {
   }
 }
 
+function isReplayableBody(body) {
+  if (body === undefined || body === null) return true;
+  if (typeof body === "string") return true;
+  if (body instanceof URLSearchParams) return true;
+  if (body instanceof ArrayBuffer) return true;
+  return ArrayBuffer.isView(body);
+}
+
+async function retryDirectAfterResponse(response, url, options, proxyOptions, via) {
+  if (!response || response.ok) return null;
+  if (proxyOptions?.strictProxy === true) return null;
+  if (options?.directFetch?.proxyCapable === true) return null;
+  const statuses = proxyOptions?.directFallbackStatuses;
+  if (!Array.isArray(statuses) || statuses.length === 0) return null;
+  if (!statuses.includes(response.status)) return null;
+  if (!isReplayableBody(options?.body)) return null;
+
+  try {
+    await response.body?.cancel?.();
+  } catch { }
+
+  console.warn(`[ProxyFetch] ${via} returned HTTP ${response.status}, retrying direct: ${safeTargetHost(url)}`);
+  dbg("PROXY", `DIRECT FALLBACK AFTER ${via} STATUS ${response.status} | ${safeTargetHost(url)}`);
+  return fetchWithTlsFallback(url, options, null);
+}
+
 function resolveConnectionProxyUrl(targetUrl, proxyOptions) {
   const enabled = proxyOptions?.enabled === true || proxyOptions?.connectionProxyEnabled === true;
   if (!enabled) return null;
@@ -386,7 +412,9 @@ export async function proxyAwareFetch(url, options = {}, proxyOptions = null) {
       "x-relay-target": `${parsed.protocol}//${parsed.host}`,
       "x-relay-path": `${parsed.pathname}${parsed.search}`,
     };
-    return originalFetch(vercelRelayUrl, { ...options, headers: relayHeaders });
+    const response = await originalFetch(vercelRelayUrl, { ...options, headers: relayHeaders });
+    const retried = await retryDirectAfterResponse(response, url, options, proxyOptions, "vercel-relay");
+    return retried || response;
   }
 
   const connectionProxyUrl = resolveConnectionProxyUrl(targetUrl, proxyOptions);
@@ -417,8 +445,9 @@ export async function proxyAwareFetch(url, options = {}, proxyOptions = null) {
   }
 
   if (proxyUrl) {
+    let response;
     try {
-      return await fetchWithTlsFallback(url, options, proxyUrl);
+      response = await fetchWithTlsFallback(url, options, proxyUrl);
     } catch (proxyError) {
       // If strictProxy is enabled, fail hard instead of falling back to direct
       if (proxyOptions?.strictProxy === true) {
@@ -431,6 +460,8 @@ export async function proxyAwareFetch(url, options = {}, proxyOptions = null) {
       console.warn(`[ProxyFetch] Proxy failed, falling back to direct: ${proxyError.message}`);
       return fetchWithTlsFallback(url, options, null);
     }
+    const retried = await retryDirectAfterResponse(response, url, options, proxyOptions, "proxy");
+    return retried || response;
   }
 
   // Strict mode means "never leave over the direct IP". Reaching here with a

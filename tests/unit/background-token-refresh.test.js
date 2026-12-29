@@ -90,6 +90,23 @@ describe("selectConnectionsNeedingRefresh", () => {
     );
     expect(list).toHaveLength(1);
   });
+
+  it("skips connections marked reauth_required instead of retrying every tick", async () => {
+    const { selectConnectionsNeedingRefresh } = await import(
+      "../../src/sse/services/backgroundTokenRefresh.js"
+    );
+    const list = selectConnectionsNeedingRefresh(
+      [
+        conn({
+          id: "expired",
+          expiresAt: new Date(NOW - 60 * 1000).toISOString(),
+          errorCode: "reauth_required",
+        }),
+      ],
+      NOW
+    );
+    expect(list).toHaveLength(0);
+  });
 });
 
 describe("runBackgroundTokenRefreshTick", () => {

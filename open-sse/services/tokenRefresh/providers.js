@@ -324,6 +324,49 @@ async function resolveKiroProfileArnPatch(providerSpecificData, accessToken, ref
   return profileArn ? { providerSpecificData: { profileArn } } : {};
 }
 
+const KIRO_DIRECT_FALLBACK_STATUSES = [400, 401, 403, 407, 408, 429, 500, 502, 503, 504];
+const KIRO_CLIENT_EXPIRY_WARNING_MS = 7 * 24 * 60 * 60 * 1000;
+
+function buildKiroProxyOptions(proxyOptions) {
+  return {
+    ...(proxyOptions || {}),
+    directFallbackStatuses: KIRO_DIRECT_FALLBACK_STATUSES,
+  };
+}
+
+function parseKiroClientSecretExpiresAtMs(value) {
+  if (value === undefined || value === null || value === "") return null;
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return value < 1e12 ? value * 1000 : value;
+  }
+  const numeric = Number(value);
+  if (Number.isFinite(numeric) && String(value).trim() !== "") {
+    return numeric < 1e12 ? numeric * 1000 : numeric;
+  }
+  const parsed = Date.parse(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function isKiroRetryableRefreshStatus(status) {
+  return !status || status === 407 || status === 408 || status === 429 || status >= 500;
+}
+
+function buildKiroPermanentRefreshError(status, errorText, log, label) {
+  if (isKiroRetryableRefreshStatus(status)) return null;
+  const failure = classifyOAuthRefreshError(errorText, status);
+  const code = failure.code || "invalid_request";
+  log?.error?.("TOKEN_REFRESH", `${label} refresh rejected — reconnect required`, {
+    status,
+    code,
+    description: String(failure.description || "").slice(0, 300),
+  });
+  return {
+    error: "unrecoverable_refresh_error",
+    code,
+    status,
+  };
+}
+
 export async function refreshKiroToken(refreshToken, providerSpecificData, log, proxyOptions = null) {
   if (!refreshToken) return null;
   return dedupRefresh("kiro", refreshToken, async () => {
@@ -331,6 +374,7 @@ export async function refreshKiroToken(refreshToken, providerSpecificData, log, 
   const clientId = providerSpecificData?.clientId;
   const clientSecret = providerSpecificData?.clientSecret;
   const region = providerSpecificData?.region;
+  const effectiveProxyOptions = buildKiroProxyOptions(proxyOptions);
 
   if (authMethod === "external_idp") {
     let refreshRequest;
@@ -348,10 +392,12 @@ export async function refreshKiroToken(refreshToken, providerSpecificData, log, 
         Accept: "application/json",
       },
       body: refreshRequest.body,
-    }, proxyOptions);
+    }, effectiveProxyOptions);
 
     if (!response.ok) {
       const errorText = await response.text();
+      const permanent = buildKiroPermanentRefreshError(response.status, errorText, log, "Kiro external_idp");
+      if (permanent) return permanent;
       log?.error?.("TOKEN_REFRESH", "Failed to refresh Kiro external_idp token", {
         status: response.status,
         error: errorText,
@@ -376,6 +422,29 @@ export async function refreshKiroToken(refreshToken, providerSpecificData, log, 
   }
 
   if (clientId && clientSecret) {
+    const clientSecretExpiresAtMs = parseKiroClientSecretExpiresAtMs(
+      providerSpecificData?.clientSecretExpiresAt
+    );
+    if (clientSecretExpiresAtMs !== null) {
+      const remainingMs = clientSecretExpiresAtMs - Date.now();
+      if (remainingMs <= 0) {
+        log?.error?.("TOKEN_REFRESH", "Kiro client registration expired — reconnect required", {
+          clientSecretExpiresAt: providerSpecificData.clientSecretExpiresAt,
+        });
+        return {
+          error: "unrecoverable_refresh_error",
+          code: "invalid_client",
+          clientSecretExpired: true,
+        };
+      }
+      if (remainingMs <= KIRO_CLIENT_EXPIRY_WARNING_MS) {
+        log?.warn?.("TOKEN_REFRESH", "Kiro client registration expires soon — reconnect Kiro before it expires", {
+          daysLeft: Math.ceil(remainingMs / (24 * 60 * 60 * 1000)),
+          clientSecretExpiresAt: providerSpecificData.clientSecretExpiresAt,
+        });
+      }
+    }
+
     const isIDC = authMethod === "idc";
     const endpoint = isIDC && region
       ? `https://oidc.${region}.amazonaws.com/token`
@@ -393,10 +462,12 @@ export async function refreshKiroToken(refreshToken, providerSpecificData, log, 
         refreshToken: refreshToken,
         grantType: "refresh_token",
       }),
-    }, proxyOptions);
+    }, effectiveProxyOptions);
 
     if (!response.ok) {
       const errorText = await response.text();
+      const permanent = buildKiroPermanentRefreshError(response.status, errorText, log, "Kiro AWS");
+      if (permanent) return permanent;
       log?.error?.("TOKEN_REFRESH", "Failed to refresh Kiro AWS token", {
         status: response.status,
         error: errorText,
@@ -429,10 +500,12 @@ export async function refreshKiroToken(refreshToken, providerSpecificData, log, 
     body: JSON.stringify({
       refreshToken: refreshToken,
     }),
-  }, proxyOptions);
+  }, effectiveProxyOptions);
 
   if (!response.ok) {
     const errorText = await response.text();
+    const permanent = buildKiroPermanentRefreshError(response.status, errorText, log, "Kiro social");
+    if (permanent) return permanent;
     log?.error?.("TOKEN_REFRESH", "Failed to refresh Kiro social token", {
       status: response.status,
       error: errorText,

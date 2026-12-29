@@ -21,7 +21,8 @@ import {
   getAllAccessTokens as _getAllAccessTokens,
   refreshKiroToken as _refreshKiroToken,
   refreshNousToken as _refreshNousToken,
-  getRefreshLeadMs as _getRefreshLeadMs
+  getRefreshLeadMs as _getRefreshLeadMs,
+  isUnrecoverableRefreshError,
 } from "open-sse/services/tokenRefresh.js";
 import {
   refreshProviderCredentials as _refreshProviderCredentials,
@@ -53,8 +54,8 @@ export const refreshGitHubToken = (refreshToken) =>
 export const refreshCopilotToken = (githubAccessToken) =>
   _refreshCopilotToken(githubAccessToken, log);
 
-export const refreshKiroToken = (refreshToken, providerSpecificData) =>
-  _refreshKiroToken(refreshToken, providerSpecificData, log);
+export const refreshKiroToken = (refreshToken, providerSpecificData, proxyOptions = null) =>
+  _refreshKiroToken(refreshToken, providerSpecificData, log, proxyOptions);
 
 export const refreshNousToken = (refreshToken) =>
   _refreshNousToken(refreshToken, log);
@@ -62,8 +63,8 @@ export const refreshNousToken = (refreshToken) =>
 export const getAccessToken = (provider, credentials) =>
   _getAccessToken(provider, credentials, log);
 
-export const refreshTokenByProvider = (provider, credentials) =>
-  _refreshTokenByProvider(provider, credentials, log);
+export const refreshTokenByProvider = (provider, credentials, proxyOptions = null) =>
+  _refreshTokenByProvider(provider, credentials, log, proxyOptions);
 
 export const formatProviderCredentials = (provider, credentials) =>
   _formatProviderCredentials(provider, credentials, log);
@@ -266,7 +267,21 @@ export async function checkAndRefreshToken(provider, credentials, options = {}) 
       lastRefreshAt: creds.lastRefreshAt || null,
     });
 
-    const newCreds = await _refreshProviderCredentials(provider, creds, log);
+    let proxyOptions = null;
+    if (provider === "kiro") {
+      try {
+        const { resolveConnectionProxyConfig } = await import("../../lib/network/connectionProxy.js");
+        proxyOptions = await resolveConnectionProxyConfig(creds.providerSpecificData || {});
+      } catch (error) {
+        log.warn("TOKEN_REFRESH", "Failed to resolve Kiro proxy config; refreshing without connection proxy", {
+          provider,
+          connectionId: creds.connectionId,
+          error: error?.message ?? String(error),
+        });
+      }
+    }
+
+    const newCreds = await _refreshProviderCredentials(provider, creds, log, proxyOptions);
     if (newCreds?.accessToken || newCreds?.apiKey || newCreds?.copilotToken) {
       const mergedCreds = {
         ...newCreds,
@@ -276,9 +291,20 @@ export async function checkAndRefreshToken(provider, credentials, options = {}) 
       // Persist to DB (non-blocking path continues below)
       await updateProviderCredentials(creds.connectionId, mergedCreds);
 
+      // A successful refresh proves the credentials are usable again — clear a
+      // previous permanent-rejection marker so background refresh resumes.
+      if (creds.errorCode === "reauth_required" && creds.connectionId) {
+        await updateProviderConnection(creds.connectionId, {
+          errorCode: null,
+          lastError: null,
+          lastErrorAt: null,
+        }).catch(() => {});
+      }
+
       creds = {
         ...creds,
         ...newCreds,
+        errorCode: creds.errorCode === "reauth_required" ? null : creds.errorCode,
         expiresAt: newCreds.expiresIn
           ? toExpiresAt(newCreds.expiresIn)
           : normalizeExpiresAt(newCreds.expiresAt) || newCreds.expiresAt || creds.expiresAt,
@@ -292,6 +318,31 @@ export async function checkAndRefreshToken(provider, credentials, options = {}) 
 
       // Non-blocking: refresh projectId with the new access token
       _refreshProjectId(provider, creds.connectionId, creds.accessToken);
+    } else if (isUnrecoverableRefreshError(newCreds)) {
+      const code = newCreds.code || newCreds.error || "invalid_request";
+      log.error("TOKEN_REFRESH", `${provider.toUpperCase()} refresh rejected — reconnect required`, {
+        provider,
+        connectionId: creds.connectionId,
+        code,
+        status: newCreds.status ?? null,
+      });
+      if (creds.connectionId) {
+        try {
+          await updateProviderConnection(creds.connectionId, {
+            testStatus: "unavailable",
+            lastError: `${provider} refresh failed [unauthorized, ${code}] — reconnect required`,
+            errorCode: "reauth_required",
+            lastErrorAt: new Date().toISOString(),
+          });
+          creds = { ...creds, errorCode: "reauth_required" };
+        } catch (error) {
+          log.warn("TOKEN_REFRESH", "Failed to persist reauth-required state", {
+            provider,
+            connectionId: creds.connectionId,
+            error: error?.message ?? String(error),
+          });
+        }
+      }
     }
   }
 
